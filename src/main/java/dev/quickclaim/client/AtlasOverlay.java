@@ -46,6 +46,24 @@ public final class AtlasOverlay {
         " #  # #  # ",
         " #### #### "
     };
+    private static final String[] CROWN = {
+        "        ##        ",
+        "       ####       ",
+        "#     ######     #",
+        "##   ###  ###   ##",
+        "### ###    ### ###",
+        "######      ######",
+        "#####        #####",
+        "##              ##",
+        "##              ##",
+        "##              ##",
+        "##              ##",
+        "##################",
+        "##################",
+        "                  ",
+        "##################",
+        "##################"
+    };
     private static final List<CompoundTag> pending = new ArrayList<>();
     private static final Map<Class<?>, SliceAccess> access = new HashMap<>();
     private static List<CompoundTag> claims = List.of();
@@ -216,15 +234,10 @@ public final class AtlasOverlay {
                     graphics.pose().pushPose();
                     graphics.pose().translate(cx, cy, 1);
                     graphics.pose().mulPose(Axis.ZP.rotationDegrees(-rotation));
-                    if (claim.getBoolean("PersonalHome")) {
-                        drawHouse(graphics, 1, 0xBB151515);
-                        drawHouse(graphics, 0, color);
-                    } else {
-                        graphics.fill(-3, -2, 4, 4, 0xFF29232F);
-                        graphics.fill(-2, -1, 3, 3, color);
-                        graphics.fill(-1, -4, 2, -3, color);
-                        graphics.fill(-2, -3, 3, -2, color);
-                    }
+                    String[] marker = claim.getBoolean("PersonalHome") ? HOUSE : CROWN;
+                    if (marker == CROWN) graphics.pose().scale(0.75f, 0.75f, 1);
+                    drawMarker(graphics, marker, 1, 0xBB151515);
+                    drawMarker(graphics, marker, 0, color);
                     graphics.pose().popPose();
                 }
                 if (inside && mouse.x >= x1 && mouse.x < x2 && mouse.y >= y1 && mouse.y < y2)
@@ -239,12 +252,12 @@ public final class AtlasOverlay {
         return (int) Math.floor(Math.max(-1_000_000, Math.min(1_000_000, value)));
     }
 
-    private static void drawHouse(GuiGraphics graphics, int offset, int color) {
-        for (int row = 0; row < HOUSE.length; row++) {
-            for (int column = 0; column < HOUSE[row].length(); column++) {
-                if (HOUSE[row].charAt(column) != '#') continue;
-                int x = column - 5 + offset;
-                int y = row - 5 + offset;
+    private static void drawMarker(GuiGraphics graphics, String[] marker, int offset, int color) {
+        for (int row = 0; row < marker.length; row++) {
+            for (int column = 0; column < marker[row].length(); column++) {
+                if (marker[row].charAt(column) != '#') continue;
+                int x = column - marker[row].length() / 2 + offset;
+                int y = row - marker.length / 2 + offset;
                 graphics.fill(x, y, x + 1, y + 1, color);
             }
         }
