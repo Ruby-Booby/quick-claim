@@ -189,6 +189,7 @@ public final class ClaimBlock extends BaseEntityBlock {
         var data = ClaimData.get(player.server);
         return ClaimService.owns(data, claim, player)
                 || (!claim.serverClaim
+                        && !claim.adminClaim
                         && !claim.faction
                         && data.trusted(claim.owner, player.getUUID()));
     }
@@ -223,6 +224,7 @@ public final class ClaimBlock extends BaseEntityBlock {
                                                 && current.owner.equals(claim.owner)
                                                 && current.faction == claim.faction
                                                 && current.serverClaim == claim.serverClaim
+                                                && current.adminClaim == claim.adminClaim
                                                 && visitor.serverLevel() == level
                                                 && level.getBlockEntity(pos) == entity
                                                 && Management.canUseSilently(visitor, pos)

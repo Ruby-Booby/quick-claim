@@ -12,6 +12,7 @@ import java.util.*;
 public final class ClaimService {
 
     static Component claimTitle(ClaimData data, ClaimData.Claim claim) {
+        if (claim.adminClaim) return Component.literal("you are entering a admin protected zone");
         var title = Component.literal(claim.name);
         var faction = claim.faction ? data.factions.get(claim.owner) : null;
         if (faction != null) {
@@ -47,6 +48,11 @@ public final class ClaimService {
         return p.hasPermissions(2) && BYPASS.contains(p.getUUID());
     }
 
+    public static boolean operator(ServerPlayer player) {
+        return player.hasPermissions(2)
+                || player.server.getPlayerList().isOp(player.getGameProfile());
+    }
+
     public static void corner(ServerPlayer player, BlockPos pos, boolean second) {
         var owner = player.getUUID();
         String dimension = dimension(player);
@@ -78,6 +84,16 @@ public final class ClaimService {
     }
 
     public static int create(ServerPlayer p, boolean faction, boolean serverClaim) {
+        return create(p, faction, serverClaim, false);
+    }
+
+    public static int createAdmin(ServerPlayer player) {
+        return create(player, false, false, true);
+    }
+
+    private static int create(
+            ServerPlayer p, boolean faction, boolean serverClaim, boolean adminClaim) {
+        if (adminClaim && !operator(p)) return fail(p, "Only operators can create admin zones.");
         if (serverClaim && !p.hasPermissions(2))
             return fail(p, "Only operators can create server claims.");
         if (serverClaim) faction = false;
@@ -106,8 +122,13 @@ public final class ClaimService {
                 || !p.level().getWorldBorder().isWithinBounds(s.first)
                 || !p.level().getWorldBorder().isWithinBounds(s.second))
             return fail(p, "Selection is outside the buildable world.");
-        UUID owner = serverClaim ? new UUID(0, 0) : faction ? f.id : p.getUUID();
-        if (!serverClaim && d.areaWith(owner, faction, s.dimension, b) > d.allowance(f))
+        UUID owner =
+                adminClaim
+                        ? new UUID(0, 1)
+                        : serverClaim ? new UUID(0, 0) : faction ? f.id : p.getUUID();
+        if (!serverClaim
+                && !adminClaim
+                && d.areaWith(owner, faction, s.dimension, b) > d.allowance(f))
             return fail(
                     p,
                     "Area allowance exceeded. Used "
@@ -125,11 +146,16 @@ public final class ClaimService {
                         owner,
                         faction,
                         s.dimension,
-                        serverClaim
-                                ? "Server claim"
-                                : faction ? f.name : p.getGameProfile().getName() + "'s claim",
+                        adminClaim
+                                ? "Admin protected zone"
+                                : serverClaim
+                                        ? "Server claim"
+                                        : faction
+                                                ? f.name
+                                                : p.getGameProfile().getName() + "'s claim",
                         b);
         c.serverClaim = serverClaim;
+        c.adminClaim = adminClaim;
         d.claims.put(c.id, c);
         if (faction && f.home == null) f.home = c.id;
         d.setDirty();
@@ -144,13 +170,14 @@ public final class ClaimService {
     }
 
     public static boolean member(ClaimData d, ClaimData.Claim c, UUID player) {
-        if (c.serverClaim) return false;
+        if (c.serverClaim || c.adminClaim) return false;
         if (!c.faction) return c.owner.equals(player);
         ClaimData.Faction f = d.factions.get(c.owner);
         return f != null && f.members.contains(player);
     }
 
     public static boolean owns(ClaimData d, ClaimData.Claim c, ServerPlayer p) {
+        if (c.adminClaim) return operator(p);
         if (c.serverClaim) return p.hasPermissions(2);
         ClaimData.Faction f = c.faction ? d.factions.get(c.owner) : null;
         return bypass(p)
@@ -160,6 +187,7 @@ public final class ClaimService {
 
     public static boolean allowed(ServerPlayer p, ClaimData.Claim c, String action) {
         if (c == null || bypass(p)) return true;
+        if (c.adminClaim && operator(p)) return true;
         ClaimData d = ClaimData.get(p.server);
         if (action.equals("drop")) return false;
         if (c.serverClaim && p.hasPermissions(2)) return true;
@@ -167,7 +195,10 @@ public final class ClaimService {
         return switch (action) {
             case "interact" ->
                     c.publicInteract
-                            || (!c.serverClaim && !c.faction && d.trusted(c.owner, p.getUUID()));
+                            || (!c.serverClaim
+                                    && !c.adminClaim
+                                    && !c.faction
+                                    && d.trusted(c.owner, p.getUUID()));
             case "break" -> c.publicBreak;
             case "place" -> c.publicPlace;
             default -> false;

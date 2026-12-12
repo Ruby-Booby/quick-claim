@@ -18,12 +18,14 @@ public final class AtlasSync {
         if (home != null
                 && !home.faction
                 && !home.serverClaim
+                && !home.adminClaim
                 && home.owner.equals(player.getUUID())) return home.group;
         return data.claims.values().stream()
                 .filter(
                         claim ->
                                 !claim.faction
                                         && !claim.serverClaim
+                                        && !claim.adminClaim
                                         && claim.owner.equals(player.getUUID()))
                 .map(claim -> claim.group)
                 .findFirst()
@@ -48,9 +50,11 @@ public final class AtlasSync {
                 });
         var faction = claim.faction ? data.factions.get(claim.owner) : null;
         int color =
-                claim.serverClaim
-                        ? 0xFFFFCC55
-                        : claim.owner.equals(player.getUUID()) ? 0xFF66DD88 : 0xFFB990EF;
+                claim.adminClaim
+                        ? 0xFFFF8855
+                        : claim.serverClaim
+                                ? 0xFFFFCC55
+                                : claim.owner.equals(player.getUUID()) ? 0xFF66DD88 : 0xFFB990EF;
         if (faction != null && faction.color.matches("#[0-9a-fA-F]{6}"))
             color = 0xFF000000 | Integer.parseInt(faction.color.substring(1), 16);
         tag.putInt("Color", color);
@@ -61,7 +65,11 @@ public final class AtlasSync {
                                 && claim.group.equals(faction.home));
         tag.putBoolean("Home", home && claim.id.equals(claim.group));
         tag.putBoolean(
-                "PersonalHome", tag.getBoolean("Home") && !claim.faction && !claim.serverClaim);
+                "PersonalHome",
+                tag.getBoolean("Home")
+                        && !claim.faction
+                        && !claim.serverClaim
+                        && !claim.adminClaim);
         tag.putBoolean(
                 "Protected", faction == null || faction.canExpand(System.currentTimeMillis()));
         return tag;

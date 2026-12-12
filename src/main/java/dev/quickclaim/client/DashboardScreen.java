@@ -39,8 +39,7 @@ public final class DashboardScreen extends Screen {
     private Page page = Page.HOME;
 
     private int x, y, claimIndex, memberIndex, trustIndex, inviteIndex;
-
-    private boolean boundaries;
+    private boolean boundaries, adminZones;
     private String feedback = "";
     private long feedbackUntil;
 
@@ -69,6 +68,7 @@ public final class DashboardScreen extends Screen {
         trustIndex = previous.trustIndex;
         inviteIndex = previous.inviteIndex;
         boundaries = previous.boundaries;
+        adminZones = previous.adminZones;
         feedback = previous.feedback;
         feedbackUntil = previous.feedbackUntil;
     }
@@ -176,7 +176,9 @@ public final class DashboardScreen extends Screen {
                     rebuildWidgets();
                 });
         button("Set main claim", 165, 73, 145, () -> send("home", claimId(), "")).active =
-                editable && !selected.getBoolean("ServerClaim");
+                editable
+                        && !selected.getBoolean("ServerClaim")
+                        && !selected.getBoolean("AdminClaim");
         if (boundaries) {
             label(
                     selected.getInt("Pieces") + " pieces • " + selected.getString("Dimension"),
@@ -230,7 +232,17 @@ public final class DashboardScreen extends Screen {
             toggle("Mob griefing", "mobGrief", "MobGrief", 10, 153, editable);
             toggle("Hostile spawning", "hostiles", "Hostiles", 165, 153, editable);
             toggle("Fire spread", "fireSpread", "FireSpread", 10, 179, editable);
-            label("Members retain build/use access. Passive mobs spawn.", 10, 208);
+            button(
+                                    "Passive animal protection: "
+                                            + (selected.getBoolean("PassiveProtection")
+                                                    ? "ON"
+                                                    : "OFF"),
+                                    10,
+                                    203,
+                                    300,
+                                    () -> send("flag", claimId(), "passiveProtection"))
+                            .active =
+                    editable;
         }
     }
 
@@ -445,6 +457,44 @@ public final class DashboardScreen extends Screen {
     }
 
     private void admin() {
+        if (!data.getBoolean("AdminSettings")) adminZones = true;
+        if (adminZones) {
+            button(
+                                    "Back to admin settings",
+                                    10,
+                                    48,
+                                    300,
+                                    () -> {
+                                        adminZones = false;
+                                        rebuildWidgets();
+                                    })
+                            .active =
+                    data.getBoolean("AdminSettings");
+            button("Create server claim", 10, 78, 145, () -> send("serverClaim", "", "")).active =
+                    data.getBoolean("AdminSettings");
+            button("Create admin zone", 165, 78, 145, () -> send("adminClaim", "", ""));
+            label("Uses the wand selection. No upkeep or area limit.", 10, 105);
+            label("Admin zones: every OP can edit and use the vault.", 10, 119);
+            label("Remove faction by name or UUID", 10, 148);
+            input = field(10, 164, 300, "", 36);
+            button(
+                                    "Remove faction...",
+                                    10,
+                                    198,
+                                    300,
+                                    () -> {
+                                        String name = input.getValue().strip();
+                                        if (!name.isEmpty())
+                                            confirm(
+                                                    "Delete "
+                                                            + name
+                                                            + ", all its claims and vault items?",
+                                                    () -> send("destroyFaction", "", name));
+                                    })
+                            .active =
+                    data.getBoolean("AdminSettings");
+            return;
+        }
         button("Payment item / schedule", 10, 48, 195, () -> send("payments", "", ""));
         button(
                 "Bypass: " + (data.getBoolean("Bypass") ? "ON" : "OFF"),
@@ -485,11 +535,14 @@ public final class DashboardScreen extends Screen {
         button("Use claim", 216, 176, 94, () -> send("adminPvp", claimId(), "inherit")).active =
                 selected != null;
         button(
-                "Create server claim from wand selection",
+                "Admin zones / server claims / remove factions",
                 10,
                 202,
                 300,
-                () -> send("serverClaim", "", ""));
+                () -> {
+                    adminZones = true;
+                    rebuildWidgets();
+                });
     }
 
     private void confirm(String message, Runnable action) {

@@ -37,6 +37,7 @@ public final class Management {
                 || ClaimService.owns(data, claim, player)
                 || (!claim.faction
                         && !claim.serverClaim
+                        && !claim.adminClaim
                         && data.trusted(claim.owner, player.getUUID()));
     }
 
@@ -107,6 +108,9 @@ public final class Management {
         }
         switch (action) {
             case "serverClaim" -> ClaimService.create(player, false, true);
+            case "adminClaim" -> ClaimService.createAdmin(player);
+            case "destroyFaction" ->
+                    ClaimCommands.destroyFaction(player.createCommandSourceStack(), value);
             case "vault" -> {
                 ClaimBlock.openVault(player, SESSIONS.get(player.getUUID()).block);
                 return;
@@ -279,6 +283,8 @@ public final class Management {
                         case "pvp" -> part.pvp = !part.pvp;
                         case "mobGrief" -> part.mobGrief = !part.mobGrief;
                         case "fireSpread" -> part.fireSpread = !part.fireSpread;
+                        case "passiveProtection" ->
+                                part.passiveProtection = !part.passiveProtection;
                         case "hostiles" -> part.hostileSpawns = !part.hostileSpawns;
                         default -> {}
                     }
@@ -377,6 +383,7 @@ public final class Management {
         dimensionBoxes.computeIfAbsent(original.dimension, key -> new ArrayList<>()).addAll(boxes);
         long area = dimensionBoxes.values().stream().mapToLong(RegionBox::projectedArea).sum();
         if (!original.serverClaim
+                && !original.adminClaim
                 && !operation.equals("subtract")
                 && area > data.allowance(faction)
                 && area > data.usedArea(original.owner, original.faction)) {

@@ -6,6 +6,8 @@ import net.minecraft.network.chat.*;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.WaterAnimal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
@@ -23,6 +25,31 @@ import java.util.*;
 public final class ProtectionEvents {
 
     private final Map<UUID, UUID> lastClaim = new HashMap<>();
+    private final Set<UUID> lastAdminZone = new HashSet<>();
+
+    static boolean passive(Entity entity) {
+        if (entity instanceof OwnableEntity pet && pet.getOwnerUUID() != null) return true;
+        return !(entity instanceof Enemy)
+                && (entity instanceof Animal || entity instanceof WaterAnimal);
+    }
+
+    static boolean animalAccess(ServerPlayer player, ClaimData.Claim claim) {
+        if (claim == null || !claim.passiveProtection || ClaimService.bypass(player)) return true;
+        var data = ClaimData.get(player.server);
+        return ClaimService.owns(data, claim, player)
+                || ClaimService.member(data, claim, player.getUUID())
+                || (!claim.faction
+                        && !claim.serverClaim
+                        && !claim.adminClaim
+                        && data.trusted(claim.owner, player.getUUID()));
+    }
+
+    static boolean entityDenied(ServerPlayer player, Entity target) {
+        var claim = claim(target.level(), target.blockPosition());
+        return passive(target)
+                ? !animalAccess(player, claim)
+                : !ClaimService.allowed(player, claim, "interact");
+    }
 
     static ClaimData.Claim claim(Level level, BlockPos pos) {
         return level.isClientSide
@@ -79,9 +106,15 @@ public final class ProtectionEvents {
                     projectile
                             .level()
                             .getEntitiesOfClass(
-                                    Player.class,
+                                    LivingEntity.class,
                                     new net.minecraft.world.phys.AABB(impact, impact).inflate(4)))
-                blocked |= pvpDenied(claim(target.level(), target.blockPosition()));
+                blocked |=
+                        target instanceof Player
+                                ? pvpDenied(claim(target.level(), target.blockPosition()))
+                                : passive(target)
+                                        && !animalAccess(
+                                                attacker,
+                                                claim(target.level(), target.blockPosition()));
             if (event.getRayTraceResult() instanceof net.minecraft.world.phys.EntityHitResult hit
                     && hit.getEntity() instanceof Player target)
                 blocked |= pvpDenied(claim(target.level(), target.blockPosition()));
@@ -170,7 +203,7 @@ public final class ProtectionEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void entityInteract(PlayerInteractEvent.EntityInteract e) {
         if (e.getEntity() instanceof ServerPlayer p
-                && (denied(p, e.getTarget().blockPosition(), "interact")
+                && (entityDenied(p, e.getTarget())
                         || (CarryCompat.isCarrying(p)
                                 && (denied(p, p.blockPosition(), "drop")
                                         || denied(p, e.getTarget().blockPosition(), "drop")))))
@@ -180,7 +213,7 @@ public final class ProtectionEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void entityInteractAt(PlayerInteractEvent.EntityInteractSpecific e) {
         if (e.getEntity() instanceof ServerPlayer p
-                && (denied(p, e.getTarget().blockPosition(), "interact")
+                && (entityDenied(p, e.getTarget())
                         || (CarryCompat.isCarrying(p)
                                 && (denied(p, p.blockPosition(), "drop")
                                         || denied(p, e.getTarget().blockPosition(), "drop")))))
@@ -293,6 +326,19 @@ public final class ProtectionEvents {
     public void hurt(LivingAttackEvent e) {
         if (e.getEntity().level().isClientSide) return;
         var target = claim(e.getEntity().level(), e.getEntity().blockPosition());
+        if (passive(e.getEntity())) {
+            var attacker = e.getSource().getEntity();
+            if (attacker instanceof OwnableEntity pet) {
+                attacker = pet.getOwner();
+                if (attacker == null
+                        && pet.getOwnerUUID() != null
+                        && target != null
+                        && target.passiveProtection) e.setCanceled(true);
+            }
+            if (attacker instanceof ServerPlayer player && !animalAccess(player, target))
+                e.setCanceled(true);
+            return;
+        }
         if (e.getSource().getEntity() instanceof ServerPlayer attacker) {
             if (e.getEntity() instanceof Player) {
                 var origin = claim(attacker.level(), attacker.blockPosition());
@@ -344,12 +390,14 @@ public final class ProtectionEvents {
             var c = ClaimData.get(p.server).at(ClaimService.dimension(p), p.blockPosition());
             UUID id = c == null ? null : c.group;
             if (!Objects.equals(lastClaim.get(p.getUUID()), id)) {
-                if (c != null) {
+                boolean wasAdmin = lastAdminZone.contains(p.getUUID());
+                var title = transitionTitle(ClaimData.get(p.server), wasAdmin, c);
+                if (title != null) {
                     p.connection.send(new ClientboundSetTitlesAnimationPacket(5, 35, 10));
-                    p.connection.send(
-                            new ClientboundSetTitleTextPacket(
-                                    ClaimService.claimTitle(ClaimData.get(p.server), c)));
+                    p.connection.send(new ClientboundSetTitleTextPacket(title));
                 }
+                if (c != null && c.adminClaim) lastAdminZone.add(p.getUUID());
+                else lastAdminZone.remove(p.getUUID());
                 if (id == null) lastClaim.remove(p.getUUID());
                 else lastClaim.put(p.getUUID(), id);
             }
@@ -365,9 +413,16 @@ public final class ProtectionEvents {
         }
     }
 
+    static Component transitionTitle(ClaimData data, boolean wasAdmin, ClaimData.Claim next) {
+        if (wasAdmin && (next == null || !next.adminClaim))
+            return Component.literal("you are leaving an admin protected zone");
+        return next == null ? null : ClaimService.claimTitle(data, next);
+    }
+
     @SubscribeEvent
     public void logout(PlayerEvent.PlayerLoggedOutEvent e) {
         lastClaim.remove(e.getEntity().getUUID());
+        lastAdminZone.remove(e.getEntity().getUUID());
         ClaimService.BYPASS.remove(e.getEntity().getUUID());
         ClaimService.SELECTIONS.remove(e.getEntity().getUUID());
         if (e.getEntity() instanceof ServerPlayer p) {

@@ -208,7 +208,8 @@ public final class Network {
         var f = d.factionOf(p.getUUID());
         CompoundTag t = new CompoundTag();
         t.putString("Kind", "dashboard");
-        t.putBoolean("Admin", p.hasPermissions(2));
+        t.putBoolean("Admin", ClaimService.operator(p));
+        t.putBoolean("AdminSettings", p.hasPermissions(2));
         t.putString(
                 "Personal",
                 d.usedArea(p.getUUID(), false) + " / " + d.personalArea + " blocks of area");

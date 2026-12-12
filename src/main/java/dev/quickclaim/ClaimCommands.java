@@ -2,7 +2,9 @@ package dev.quickclaim;
 
 import com.mojang.brigadier.arguments.*;
 
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.*;
 import net.minecraft.server.level.ServerPlayer;
@@ -49,6 +51,19 @@ public final class ClaimCommands {
         e.getDispatcher()
                 .register(
                         Commands.literal("claim")
+                                .then(
+                                        Commands.literal("adminzone")
+                                                .requires(
+                                                        s ->
+                                                                s.getEntity()
+                                                                                instanceof
+                                                                                ServerPlayer p
+                                                                        && ClaimService.operator(p))
+                                                .executes(
+                                                        c ->
+                                                                ClaimService.createAdmin(
+                                                                        c.getSource()
+                                                                                .getPlayerOrException())))
                                 .executes(
                                         c -> {
                                             Network.openDashboard(
@@ -176,6 +191,7 @@ public final class ClaimCommands {
                                                                                             "pvp",
                                                                                             "mobGrief",
                                                                                             "fireSpread",
+                                                                                            "passiveProtection",
                                                                                             "hostiles"))
                                                                                 b.suggest(s);
                                                                             return b.buildFuture();
@@ -201,6 +217,37 @@ public final class ClaimCommands {
                                 .then(
                                         Commands.literal("admin")
                                                 .requires(s -> s.hasPermission(2))
+                                                .then(
+                                                        Commands.literal("destroyfaction")
+                                                                .then(
+                                                                        Commands.argument(
+                                                                                        "faction",
+                                                                                        StringArgumentType
+                                                                                                .greedyString())
+                                                                                .suggests(
+                                                                                        (c, b) ->
+                                                                                                SharedSuggestionProvider
+                                                                                                        .suggest(
+                                                                                                                ClaimData
+                                                                                                                        .get(
+                                                                                                                                c.getSource()
+                                                                                                                                        .getServer())
+                                                                                                                        .factions
+                                                                                                                        .values()
+                                                                                                                        .stream()
+                                                                                                                        .map(
+                                                                                                                                f ->
+                                                                                                                                        f.name),
+                                                                                                                b))
+                                                                                .executes(
+                                                                                        c ->
+                                                                                                destroyFaction(
+                                                                                                        c
+                                                                                                                .getSource(),
+                                                                                                        StringArgumentType
+                                                                                                                .getString(
+                                                                                                                        c,
+                                                                                                                        "faction")))))
                                                 .then(
                                                         Commands.literal("bypass")
                                                                 .executes(
@@ -540,6 +587,7 @@ public final class ClaimCommands {
                 case "pvp" -> part.pvp = value;
                 case "mobGrief" -> part.mobGrief = value;
                 case "fireSpread" -> part.fireSpread = value;
+                case "passiveProtection" -> part.passiveProtection = value;
                 case "hostiles" -> part.hostileSpawns = value;
                 default -> {
                     return ClaimService.fail(p, "Unknown flag.");
@@ -624,6 +672,49 @@ public final class ClaimCommands {
         f.managers.remove(p.getUUID());
         d.setDirty();
         ClaimService.refreshNames(p);
+        return 1;
+    }
+
+    static int destroyFaction(CommandSourceStack source, String name) {
+        if (!source.hasPermission(2)) {
+            source.sendFailure(Component.literal("Only operators can remove factions."));
+            return 0;
+        }
+        var data = ClaimData.get(source.getServer());
+        var faction =
+                data.factions.values().stream()
+                        .filter(
+                                f ->
+                                        f.name.equalsIgnoreCase(name.strip())
+                                                || f.id.toString().equals(name.strip()))
+                        .findFirst()
+                        .orElse(null);
+        if (faction == null) {
+            source.sendFailure(Component.literal("Faction not found."));
+            return 0;
+        }
+        data.claims.values().removeIf(claim -> claim.faction && claim.owner.equals(faction.id));
+        data.factions.remove(faction.id);
+        faction.treasury.clearContent();
+        faction.treasuryPos = null;
+        faction.treasuryDimension = "";
+        faction.members.clear();
+        faction.managers.clear();
+        faction.invites.clear();
+        faction.home = null;
+        data.setDirty();
+        for (var player : source.getServer().getPlayerList().getPlayers()) {
+            if (!player.containerMenu.stillValid(player)) player.closeContainer();
+            player.refreshDisplayName();
+            player.refreshTabListName();
+        }
+        source.sendSuccess(
+                () ->
+                        Component.literal(
+                                "Removed "
+                                        + faction.name
+                                        + ", its claims, and its vault contents."),
+                true);
         return 1;
     }
 

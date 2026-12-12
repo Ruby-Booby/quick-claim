@@ -42,13 +42,21 @@ Open the vault through a lectern inside the faction's land. If the lectern is re
 
 ## Admin controls
 
-OP level 2 unlocks the Admin tab. It includes server claims, a protection bypass, PvP overrides, claim allowances, and payment settings. Server claims have no upkeep, and the bypass resets when you log out.
+OP level 2 unlocks the full Admin controls: server claims, a protection bypass, PvP overrides, claim allowances, and payment settings. Server claims have no upkeep, and the bypass resets when you log out.
+
+Admin protected zones are a separate claim type. Select the area with the wand, then open **Admin → Admin zones / server claims / remove factions → Create admin zone**, or use `/claim adminzone`. There is no creation fee, upkeep, or area allowance. Every OP, including level 1, can edit these zones and use their vault; there is no editor limit. Removing OP status removes that access. Admin-zone vaults are shared with other admin zones, separately from server-claim vaults.
+
+Entering an admin zone shows "you are entering a admin protected zone". Leaving shows "you are leaving an admin protected zone". Admin zones have orange borders in Atlas.
+
+Use `/claim admin destroyfaction <name or UUID>` to remove a faction of any size. Names can contain spaces. This requires OP level 2 and also works from the server console. It deletes the faction's claims and vault contents, frees its members to join another faction, and leaves personal claims alone. The same action is in the Admin tab, with a confirmation before deletion.
 
 In the payment editor, click an inventory item to use it as currency. Drag the sliders or type the amount and interval: 1–10,000 items and 1–365 real days. Existing charges keep their original price.
 
 Claim permissions control visitors' block use, placing, breaking, PvP, hostile spawning, mob griefing, and fire spread. Passive mobs still spawn. Admin PvP overrides take priority over claim settings. Other command shortcuts are under `/claim` and `/faction`.
 
 Fire spread is off by default in claims. Turn it on in the claim permissions panel, or stand in your claim and use `/claim flag fireSpread true`. Use `false` to turn it off again. This covers spreading flames, burning blocks, and lava ignition. The world's `doFireTick` rule still applies.
+
+**Passive animal protection** is on by default, including for existing claims. Visitors cannot ride, breed, handle, or attack animals and pets inside a protected claim. Owners, personal trusted players, and faction members keep access. Turn it off in claim permissions or use `/claim flag passiveProtection false` to allow visitors to interact with and damage animals, even when block use is disabled. Use `true` to protect them again. This does not prevent natural damage such as falls or drowning.
 
 ## Crafting
 

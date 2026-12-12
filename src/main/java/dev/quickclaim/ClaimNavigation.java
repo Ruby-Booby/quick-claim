@@ -18,6 +18,7 @@ public final class ClaimNavigation {
             if (claim == null
                     || !claim.faction
                     || claim.serverClaim
+                    || claim.adminClaim
                     || !claim.owner.equals(faction.id)) return null;
             return claim;
         }

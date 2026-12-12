@@ -145,7 +145,8 @@ public final class ClaimData extends SavedData {
 
         public RegionBox box;
 
-        public boolean serverClaim,
+        public boolean adminClaim,
+                serverClaim,
                 faction,
                 pvp,
                 publicInteract,
@@ -154,6 +155,8 @@ public final class ClaimData extends SavedData {
                 mobGrief,
                 fireSpread,
                 hostileSpawns = true;
+
+        public boolean passiveProtection = true;
 
         public int adminPvp = -1;
 
@@ -172,6 +175,8 @@ public final class ClaimData extends SavedData {
             t.putUUID("Owner", owner);
             t.putBoolean("Faction", faction);
             t.putBoolean("ServerClaim", serverClaim);
+            t.putBoolean("AdminClaim", adminClaim);
+            t.putBoolean("PassiveProtection", passiveProtection);
             t.putString("Dimension", dimension);
             t.putString("Name", name);
             t.putIntArray(
@@ -201,6 +206,9 @@ public final class ClaimData extends SavedData {
                             t.getString("Name"),
                             new RegionBox(b[0], b[1], b[2], b[3], b[4], b[5]));
             c.serverClaim = t.getBoolean("ServerClaim");
+            c.adminClaim = t.getBoolean("AdminClaim");
+            c.passiveProtection =
+                    !t.contains("PassiveProtection") || t.getBoolean("PassiveProtection");
             c.id = t.getUUID("Id");
             c.group = t.hasUUID("Group") ? t.getUUID("Group") : c.id;
             c.pvp = t.getBoolean("Pvp");
